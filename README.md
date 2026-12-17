@@ -1,125 +1,95 @@
 # OpsDesk — Cloud Incident Management
 
-A lightweight MERN application for small engineering teams to report cloud service incidents, assign ownership, prioritize severity and track resolution in one dashboard. It replaces scattered messages and spreadsheets with a searchable incident register and a simple lifecycle. Designed as a local demonstration for the Frigga Cloud Software Developer Intern assessment.
+OpsDesk is a small MERN application for recording and tracking cloud service incidents. It provides a searchable incident register, severity and status workflows, ownership, global dashboard statistics, pagination, and optimistic concurrency for edits and deletes.
 
 ## Features
 
-- Create, view, edit and delete incidents, with confirmation before deletion.
-- Four severity levels: Critical, High, Medium and Low.
-- Assign an owner, record service impact and add a description.
-- Controlled lifecycle: Open → Investigating → Resolved; reopen a resolved incident before investigating it again. An open incident can also be resolved directly.
-- Dashboard totals, active critical incident count and resolution percentage (resolved / total, rounded; zero when empty).
-- Case-insensitive search by incident title, service or owner; combine severity and status filters; pagination (20 per page) with a Clear filters control that resets search, severity, status and page.
-- Dashboard statistics are global and do not change when the register is filtered.
-- Server-side validation, JSON error responses, malformed JSON handling, loading/empty states and basic keyboard-accessible dialogs.
-- Optimistic concurrency for updates and deletes: requests must include the incident's originally loaded `__v`; stale writes return HTTP 409 instead of silently overwriting another user's changes.
-- MongoDB persistence, timestamps, optional demo data and automated tests.
+- Create, view, edit, and delete incident records.
+- Four severity levels: Critical, High, Medium, and Low.
+- Lifecycle transitions between Open, Investigating, and Resolved; resolved records can be reopened.
+- Case-insensitive search across title, service, and owner, combined severity/status filters, 20-item pagination, and a Clear filters control.
+- Global dashboard counts and resolution progress; register filters do not change these statistics.
+- Versioned PATCH and DELETE requests use Mongoose `__v`. Stale changes return HTTP 409 with reload guidance rather than silently overwriting newer values.
+- Responsive dark interface, validation, JSON error responses, and a MongoDB-backed API.
 
-## Technology
+## Technology and architecture
 
 | Layer | Technology |
 |---|---|
-| Frontend | React, Vite, JavaScript, CSS |
-| API | Node.js, Express 5 |
-| Database | MongoDB, Mongoose 8 |
-| Security baseline | Helmet, request body size limit, allowlisted input fields, escaped search terms |
-| Tests | Node.js built-in test runner, native HTTP fetch, dedicated MongoDB test database |
-| CI | GitHub Actions |
-
-## Architecture
+| Client | React 19, Vite 6, JavaScript, CSS |
+| API | Node.js 22+, Express 5 |
+| Persistence | MongoDB, Mongoose 9.13.6 |
+| Security controls | Helmet, 16 KB JSON body limit, allowlisted/validated fields, escaped search terms, Mongoose version checks |
+| Tests | Node.js built-in test runner and isolated MongoDB integration database |
 
 ```mermaid
 flowchart LR
-  U[User] --> R[React UI]
-  R --> F[Fetch API client]
-  F --> E[Express REST API]
-  E --> V[Validation and lifecycle rules]
-  V --> M[Mongoose model]
-  M --> D[(MongoDB)]
-  D --> M --> E --> F --> R
+  Browser --> React
+  React --> FetchClient
+  FetchClient --> Express
+  Express --> ValidationAndWorkflow
+  ValidationAndWorkflow --> Mongoose
+  Mongoose --> MongoDB
 ```
 
-In development Vite proxies `/api` to Express at port 4000. In production Express serves the compiled React bundle and the API from the same origin. The database URI stays server-side. This avoids unnecessary cross-origin configuration for the demo. Mongoose schema validation, request validation, and transition rules live in the server; Mongoose's `__v` version key and optimistic concurrency protect mutations.
+In development, Vite proxies `/api` to the Express server on port 4000. In the production configuration, Express serves the built client and API from one origin. See `client/src`, `server/src`, and `server/test` for implementation details.
 
-```text
-opsdesk/
-├── client/                React frontend
-│   ├── src/App.jsx        dashboard and incident editor
-│   ├── src/api.js         HTTP client
-│   ├── src/styles.css     responsive UI
-│   └── vite.config.js     development proxy
-├── server/
-│   ├── src/app.js         Express configuration
-│   ├── src/index.js       MongoDB connection and HTTP startup
-│   ├── src/domain/        pure validation and workflow rules
-│   ├── src/models/        Mongoose schema
-│   ├── src/routes/        incident API handlers
-│   ├── src/middleware/    error handling
-│   ├── src/seed.js        non-destructive demo seed
-│   └── test/              unit and database-backed API tests
-├── docs/                  testing, Code0 log, demo and viva guide
-└── .github/workflows/     automated build and tests
-```
+## Screenshots
 
-## Getting started (Windows PowerShell)
+These project screenshots were supplied in `docs/screenshots/`; they illustrate the UI but do not replace the automated or manual verification record in [docs/TESTING.md](docs/TESTING.md).
 
-Requirements: Node.js 22 or newer, npm, VS Code, and either a running MongoDB server or a MongoDB Atlas cluster. Git is needed for submission.
+![OpsDesk dashboard](docs/screenshots/dashboard.png)
 
-Open the extracted `opsdesk` folder in VS Code. In its terminal:
+![New incident form](docs/screenshots/new-incident.png)
+
+![Incident register with filters](docs/screenshots/filtered-incidents.png)
+
+![Resolved incident](docs/screenshots/resolved-incident.png)
+
+![Stale edit conflict message](docs/screenshots/concurrency-conflict.png)
+
+## Run locally
+
+Requirements: Node.js 22 or newer, npm, and a MongoDB instance.
 
 ```powershell
-node -v
-npm -v
 npm install
 Copy-Item server/.env.example server/.env
 ```
 
-`npm install` creates `package-lock.json`; commit that generated lockfile to make future installs reproducible. If using local MongoDB, start its service first. Alternatively, if Docker is installed, start a local development database:
-
-```powershell
-docker run --name opsdesk-mongo -d -p 127.0.0.1:27017:27017 mongo:7
-```
-
-For Atlas, create a database user with appropriate permissions, allow your current IP address, copy the driver connection string and edit `server/.env`. Select a database such as `opsdesk` in the URI. URL-encode special characters in the password. Never commit `.env` or share your credentials.
-
-```dotenv
-PORT=4000
-MONGODB_URI=mongodb://127.0.0.1:27017/opsdesk
-```
-
-Keep `PORT=4000` in development to match Vite's proxy. Start the application:
+Configure `MONGODB_URI` in `server/.env` for a local development database. Keep `PORT=4000` for the Vite proxy. Example values are in `server/.env.example`; do not commit real `.env` files or credentials.
 
 ```powershell
 npm run seed
 npm run dev
 ```
 
-Seeding is optional and skips databases that already contain records. Visit <http://localhost:5173> for the app and <http://localhost:4000/api/health> for the API health check. Stop development with Ctrl+C.
+Open <http://localhost:5173>. Seeding is optional; the seed command inserts demo data only when the configured database is empty. Verify the configured database before running it.
 
-### Production build (local demonstration)
+Build and run the local production configuration:
 
 ```powershell
 npm run build
 npm start
 ```
 
-Open <http://localhost:4000>. Set environment variables through your hosting provider if you choose to deploy. This demo has no authentication; do not expose it as a public writable service with real incident data. A public source repository and a recorded demo are enough to show the project without exposing the live API.
+Open <http://localhost:4000>.
 
-## API reference
+## API
 
-| Method | Route | Purpose | Success |
-|---|---|---|---|
-| GET | `/api/health` | Database readiness | 200 |
-| GET | `/api/incidents` | List, search, filter, paginate | 200 |
-| GET | `/api/incidents/stats` | Global dashboard counts | 200 |
-| GET | `/api/incidents/:id` | Read one | 200 |
-| POST | `/api/incidents` | Create an incident | 201 |
-| PATCH | `/api/incidents/:id` | Update fields or status | 200 |
-| DELETE | `/api/incidents/:id` | Delete one | 204 |
+| Method | Route | Description |
+|---|---|---|
+| GET | `/api/health` | Database readiness |
+| GET | `/api/incidents?q=&status=&severity=&page=` | Search, filter, and paginate |
+| GET | `/api/incidents/stats` | Global dashboard statistics |
+| GET | `/api/incidents/:id` | Read one incident |
+| POST | `/api/incidents` | Create an incident |
+| PATCH | `/api/incidents/:id` | Update an incident |
+| DELETE | `/api/incidents/:id` | Delete an incident |
 
-List query parameters: `q`, `status`, `severity`, `page`. Example: `/api/incidents?severity=High&status=Open&page=1`. Response: `{ items, total, page, limit }`. Errors use `{ message }` and appropriate HTTP status (400 invalid request, 404 missing resource, 409 conflicting workflow or concurrent write, 413 oversized payload, 500 unexpected error, 503 unavailable database health). Both PATCH and DELETE require the integer `__v` value returned by GET or POST; missing or invalid values receive 400, and stale values receive 409. Reopen the incident to load the latest version before retrying.
+List responses contain `{ items, total, page, limit }`. POST responses include the Mongoose version field `__v`. PATCH and DELETE require the integer `__v` originally loaded by the client: missing or invalid values receive 400, stale values receive 409, and valid mutations succeed with 200 or 204 respectively. After a conflict, fetch the incident again before retrying. Errors use a JSON `{ "message": "..." }` response.
 
-Example POST body:
+Example create request:
 
 ```json
 {
@@ -127,61 +97,44 @@ Example POST body:
   "service": "Payments",
   "description": "Customers cannot complete checkout due to upstream timeouts.",
   "severity": "Critical",
-  "assignee": "DevOps team"
+  "assignee": "Operations"
 }
 ```
 
-MongoDB document fields: `_id`, `title`, `service`, `description`, `severity`, `status`, `assignee`, `createdAt`, `updatedAt`, `resolvedAt` and Mongoose's version field. `resolvedAt` is populated on resolution and cleared on reopening. Status and severity indexes support common filters.
+For versioned mutations, obtain the current record first and carry its returned `__v` into PATCH/DELETE. The web client does this automatically.
 
-Example versioned mutation flow in PowerShell:
+## Verification
 
-```powershell
-$item = Invoke-RestMethod "http://localhost:4000/api/incidents/<incident-id>"
-$patch = @{title=$item.title;service=$item.service;description=$item.description;assignee=$item.assignee;severity=$item.severity;status='Investigating';__v=$item.__v} | ConvertTo-Json
- $item = Invoke-RestMethod "http://localhost:4000/api/incidents/$($item._id)" -Method Patch -ContentType 'application/json' -Body $patch
+After the dependency update recorded in commit [`c4fdc99`](https://github.com/Manivardhan000/OpsDesk/commit/c4fdc990c5c8bc2ab9bd0d5aea4461d6ef262847), `npm audit` reported zero vulnerabilities. The current documented run passed all 16 unit tests, all 7 integration tests (including the parent lifecycle test), and the production build. See [docs/TESTING.md](docs/TESTING.md) for the execution record, integration database requirements, and manual checks.
 
-$delete = @{__v=$item.__v} | ConvertTo-Json
-Invoke-RestMethod "http://localhost:4000/api/incidents/$($item._id)" -Method Delete -ContentType 'application/json' -Body $delete
-```
-
-After a successful PATCH, `$item` contains the incremented version returned by the API, so the subsequent DELETE uses the current version. If another client updates it first, DELETE returns 409 and the incident must be fetched again.
-
-## Testing
-
-```powershell
-npm test
-```
-
-The current verified run passed 16 unit tests, 7 integration test cases, and the production build; `npm audit` reported two critical transitive MongoDB driver vulnerabilities. See [testing guide](docs/TESTING.md) for the actual command results and database setup. The integration suite requires `TEST_MONGODB_URI` to name a dedicated database ending in `_test`; it connects to a unique suffixed database and drops only that database afterward. The MongoDB account must have permission to create and drop it.
+To run integration tests locally, set `TEST_MONGODB_URI` to a dedicated database name ending in `_test`. The suite connects to a unique database derived from it and drops only that generated database at cleanup.
 
 ```powershell
 $env:TEST_MONGODB_URI = 'mongodb://127.0.0.1:27017/opsdesk_test'
+npm test
 npm run test:integration
 npm run build
+npm audit
 ```
 
-GitHub Actions runs unit tests, API integration and the React build after dependency installation using the committed lockfile.
+## AI Development Experience — Code0
 
-## Screenshots / demo
+I used Frigga Cloud's Code0 VS Code extension during the development and improvement of OpsDesk. The workflow involved AI-assisted planning, human approval, implementation, testing, and independent verification.
 
-**Submission checklist:** after running the real application, add actual screenshots to `docs/screenshots/` (dashboard, new incident form, resolved incident) and replace this note with relative Markdown image links, or add a short recorded demo link. See [demo guide](docs/DEMO_AND_VIVA.md). Do not represent a mockup as a tested application.
+1. **Architecture analysis:** Traced the React, Express, and MongoDB data flow and identified improvement opportunities.
+2. **Frontend development:** Implemented Clear filters, improved sidebar highlighting, and clarified global dashboard statistics.
+3. **Backend reliability:** Implemented version-based concurrency protection to prevent stale updates and deletions.
+4. **Automated testing:** Added six focused integration regression cases covering pagination, filtering, validation, and malformed requests.
+5. **Security and code quality review:** Reviewed dependency vulnerabilities, error handling, accessibility, secret exclusion, and project documentation.
 
-## AI development experience — Code0
+I reviewed the changes and ran the automated tests locally. I also independently verified dashboard functionality, owner editing, and stale-edit conflict handling in the browser. Following the security review, I manually upgraded Mongoose and the MongoDB driver and confirmed that npm audit reported zero vulnerabilities.
 
-The starter implementation was prepared with ChatGPT. Code0 usage has not yet been performed in the starter environment. The required 3–5 development activities must be completed using the actual Frigga Code0 VS Code extension and recorded with real prompts, changes and independent verification. See [Code0 activity guide and log](docs/CODE0_LOG.md). Before submission, summarize your completed activities here, with links to relevant commits and evidence. Do not claim that a task was done if it was not.
-
+For detailed activity records, verification results, and commit references, see [Code0 Development Log](docs/CODE0_LOG.md) and [Testing Documentation](docs/TESTING.md).
 ## Known limitations
 
-- Single shared local workspace; no authentication, roles, authorization, audit history or multi-tenant isolation.
-- The API currently listens on all interfaces and mutation endpoints have no authentication. Run only in a trusted local environment; before network exposure, bind to loopback or add authentication/authorization and restrict network access.
-- The demo seed command inserts sample incidents into whichever configured database is empty. Verify `MONGODB_URI` carefully before running `npm run seed`; an explicit demo-only opt-in or environment guard is recommended before broader use.
-- Incident entry is manual; no external cloud monitoring integration or automated remediation.
-- Dashboard statistics are global and refreshed on query changes or explicit refresh, not live-streamed.
-- Search is a literal case-insensitive substring match across three fields; appropriate for small datasets, not a large production search workload.
-- PATCH and DELETE require `__v`; clients predating versioned mutations must be updated. Stale mutations return 409 and must be retried after reloading the incident. Dashboard counts are separate queries and are not a transactional snapshot.
-- Deletes are permanent. Use sample data only. Production use requires authentication, authorization, rate limiting, audit logging, backup/restore and monitoring.
-- The verified `npm audit` reported two critical advisories in the transitive `mongodb` Node.js driver used by Mongoose. npm's proposed automatic fix requires a breaking Mongoose 9 upgrade; no dependency changes were made. Review compatibility and apply a tested, non-breaking patched dependency path when available.
-
-## Submission
-
-Create a public repository after removing any secrets. Commit the lockfile, source, test results, real Code0 activity log and screenshots. Confirm the GitHub Actions workflow passes. The assessment asks for a link within 72 hours of email receipt; calculate the deadline using the actual received timestamp. The submission address/link is not specified in the supplied email excerpt; use the original recruitment thread or verified submission link.
+- This demo has no authentication, authorization, roles, audit trail, or tenant isolation. The API listens on all interfaces by default; do not expose it as a public writable service. Add authentication/authorization and restrict network access before deployment.
+- The seed script targets whichever database `MONGODB_URI` selects and inserts sample records if it is empty. Verify the URI before use.
+- Dashboard totals are issued as separate database queries, not a transactional snapshot, and are not live-streamed.
+- Search is a literal substring search intended for small datasets.
+- Deletes are permanent. Production use needs suitable access controls, audit logging, backups, monitoring, and operational safeguards.
+- Only the dashboard, owner editing, and stale edit conflict were confirmed in the browser by the user. Other manual checks remain pending; see the testing guide.

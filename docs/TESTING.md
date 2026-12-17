@@ -1,83 +1,68 @@
-# Test plan and evidence
+# Testing and verification record
 
-## Automated verification
+## Latest automated verification
 
-Verified from the repository root on 2026-12-17:
+The following commands were run from the repository root after the dependency upgrade to Mongoose 9.13.6 and MongoDB driver 7.9.1:
 
 | Command | Result |
 |---|---|
-| `npm audit` | **Failed (exit 1):** reported 2 critical vulnerabilities in the transitive `mongodb` Node.js driver used by Mongoose, associated with GHSA-qmhq-mh7j-xr7c, GHSA-77w5-j825-v4qm and GHSA-c5cf-gf4q-92vj. npm's proposed fix requires `mongoose@9` with `--force`, a breaking upgrade. No dependency changes were made. |
-| `npm test` | **Passed:** 16 tests, 16 passed, 0 failed. |
-| `npm run test:integration` | **Passed:** 7 tests total (1 lifecycle parent and 6 nested regression cases), 7 passed, 0 failed. Uses an isolated MongoDB test database. |
-| `npm run build` | **Passed:** Vite production build; 30 modules transformed. |
-| Manual browser acceptance | **Not run.** No screenshots or manual UI verification are claimed. |
+| `npm audit` | Passed; 0 vulnerabilities reported. |
+| `npm test` | Passed; 16 tests, 16 passed, 0 failed. |
+| `npm run test:integration` | Passed; 7 tests total, 7 passed, 0 failed (the parent lifecycle test and six nested regression cases). |
+| `npm run build` | Passed; Vite transformed 30 modules. This documentation-session run completed in 717 ms. |
 
-Integration test coverage includes versioned PATCH/DELETE success and stale conflicts, pagination across more than 20 records, combined search/severity/status filters, rejection of MongoDB operator fields and invalid versions, invalid IDs on mutation methods, and malformed JSON on POST/PATCH/DELETE. The suite also exercises the existing API lifecycle, error responses, and statistics.
+The user separately reported a successful post-upgrade production build in 752 ms, along with zero audit findings and the same unit/integration counts. The 752 ms result is user-reported; the 717 ms result above is from the later command execution in this session. No screenshots or manual observations are represented as automated test output.
 
-The integration test requires `TEST_MONGODB_URI` to contain a dedicated database name ending in `_test`. It connects to a unique database name derived from that URI and drops only that generated database during cleanup. The MongoDB account used by the test must be allowed to create and drop databases. Never point this variable at a production or data-bearing database.
+The version upgrade was performed manually and is recorded separately from the Code0 activities in [CODE0_LOG.md](CODE0_LOG.md): Mongoose 8.24.15 → 9.13.6, MongoDB Node.js driver 6.20.0 → 7.9.1, commit `c4fdc99`. The audit result records the current post-upgrade dependency tree; the earlier vulnerable tree is no longer the current audit result.
 
-Example setup with a local MongoDB instance:
+## Integration database isolation
+
+The integration test requires `TEST_MONGODB_URI` to identify a dedicated database whose name ends in `_test`. It connects to a unique database name derived from this URI and drops only that generated database during cleanup. The MongoDB account must be able to create and drop that generated database. Never point this setting at a production or data-bearing database.
+
+Example using a local MongoDB instance:
 
 ```powershell
 $env:TEST_MONGODB_URI = 'mongodb://127.0.0.1:27017/opsdesk_test'
 npm run test:integration
 ```
 
-The dependency audit finding remains unresolved: do not use `npm audit fix --force` without a separately reviewed compatibility change. Reassess the transitive MongoDB driver vulnerability and a compatible patched version before deployment.
+The automated integration suite covers:
 
-## Manual acceptance checklist
+- Incident create/read/update/delete lifecycle, status transitions, and statistics.
+- Successful current-version PATCH and DELETE, rejection of missing/invalid `__v`, and HTTP 409 for stale mutations without overwriting/deleting the newer record.
+- More than 20 matching incidents across two pages, without overlap.
+- Combined severity, status, and search filters.
+- Rejection of unexpected MongoDB operator fields.
+- Invalid incident IDs for mutation routes and malformed JSON for POST, PATCH, and DELETE.
 
-The following checks are suggestions only; **none were performed** during the verification above. Use disposable sample records and record actual results before claiming manual verification.
+## Browser checks and screenshots
 
-| ID | Action | Expected outcome |
-|---|---|---|
-| M01 | Open dashboard with seeded DB | Six incidents; 2 open, 2 investigating, 2 resolved; 1 active critical |
-| M02 | Create Critical incident with valid inputs | Success message, new row and updated counts |
-| M03 | Submit missing or short title | Form blocks submission or API returns 400 |
-| M04 | Edit owner | New owner visible after refresh |
-| M05 | Search for title / service / owner | Matching rows only |
-| M06 | Combine status, severity and search | Only records matching all active criteria |
-| M07 | Use Clear filters after changing filters and page | Search, status, severity reset; results return to page one |
-| M08 | Open → Investigating → Resolved | Status and counters change; resolvedAt exists |
-| M09 | Reopen resolved incident | Status Open; resolvedAt cleared |
-| M10 | Open an incident in two browser contexts; save one, then save/delete from the other | Second stale mutation returns 409 and displays reload guidance; newer record remains |
-| M11 | Cancel deletion, then confirm deletion | First keeps record; second removes record |
-| M12 | Restart server and reload browser | Previously saved records persist |
-| M13 | Stop backend while frontend is open; refresh | Visible error; retry works after server resumes |
-| M14 | Search for nonexistent text | Friendly empty state |
-| M15 | Use narrow browser viewport and keyboard | Filters/forms accessible, table scrolls |
-| M16 | API malformed JSON / invalid ID / unknown ID | Appropriate JSON 400/404 responses |
+The user confirmed the dashboard, editing an incident owner, and seeing the stale-edit conflict in the browser. The screenshots in `screenshots/` were supplied by the user; they are visual artifacts and are not represented as independently captured or as proof that every listed workflow was exercised.
 
-## API examples
+All other suggested manual acceptance items remain **pending** unless updated with direct evidence:
 
-These are illustrative PowerShell commands for a locally running API and disposable test data. Mutations require the `__v` version returned by GET/POST. Refresh the record after each successful mutation before sending another one.
+| Check | Status |
+|---|---|
+| Clear filters resets search, status, severity, and page | Pending |
+| Create/delete confirmation, status workflow, and resolved timestamp | Pending |
+| Combined filters and empty search state in the browser | Pending |
+| Narrow viewport, keyboard navigation, and screen-reader behavior | Pending |
+| API/network failure recovery and persistence after restart | Pending |
+
+## Known limitations and review notes
+
+- The API has no authentication or authorization and listens on all interfaces by default. Keep the demo in a trusted local environment; before network exposure, add access controls and restrict network access.
+- The seed command writes sample incidents to whichever configured database is empty. Check `MONGODB_URI` before running it.
+- Dashboard counts are separate queries and are not a transactional snapshot or live stream.
+- Search is a literal substring search intended for small datasets. Deletes are permanent.
+- `.gitignore` excludes `.env` and `.env.*` while permitting `.env.example`. Never commit credentials.
+- This was a focused code/security review, not a penetration test or a formal accessibility audit.
+
+## Reproduce the main automated checks
 
 ```powershell
-Invoke-RestMethod http://localhost:4000/api/health
-Invoke-RestMethod http://localhost:4000/api/incidents/stats
-
-$body = @{title='API unavailable';service='Gateway';description='Synthetic outage for testing only.';severity='High';assignee='Demo'} | ConvertTo-Json
-$item = Invoke-RestMethod http://localhost:4000/api/incidents -Method Post -ContentType 'application/json' -Body $body
-$id = $item._id
-
-$patch = @{status='Investigating';__v=$item.__v} | ConvertTo-Json
-$item = Invoke-RestMethod "http://localhost:4000/api/incidents/$id" -Method Patch -ContentType 'application/json' -Body $patch
-
-$delete = @{__v=$item.__v} | ConvertTo-Json
-Invoke-RestMethod "http://localhost:4000/api/incidents/$id" -Method Delete -ContentType 'application/json' -Body $delete
+npm audit
+npm test
+npm run test:integration
+npm run build
 ```
-
-If a second client changed the record after it was loaded, PATCH/DELETE returns HTTP 409. Re-fetch the incident before retrying. Older API clients that omit `__v` receive HTTP 400.
-
-## Review findings and limitations
-
-- `npm audit` reported two critical transitive MongoDB driver vulnerabilities; no upgrade was applied because npm's suggested route is a breaking Mongoose major upgrade.
-- The API has no authentication or authorization and currently listens on all interfaces. Keep it in a trusted local environment; before network exposure, bind to loopback or implement authentication/authorization and network restrictions.
-- The seed script can insert sample records into any configured empty database. Confirm `MONGODB_URI` before running it; an explicit demo-only opt-in or environment guard is recommended.
-- `.gitignore` excludes `.env` and `.env.*` while allowing `.env.example`; do not commit real credentials. No credential values are included in this guide.
-- Dialog controls use accessible labels and visible focus styling; the close button now explicitly has `type="button"` so it will not submit the form. Keyboard and narrow-viewport behavior still need manual browser verification.
-- Dashboard statistics are separate database queries, not a transactional snapshot; counts may differ briefly during concurrent writes.
-
-## Bug log
-
-No new production behavior defect was confirmed by the automated regression run. The verified close-dialog button submit behavior was corrected by setting its button type explicitly. No dependency or backend security remediation was applied.

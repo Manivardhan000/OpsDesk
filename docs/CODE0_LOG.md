@@ -1,54 +1,25 @@
-# Code0 development activities — complete before submission
+# Code0 assessment activity log
 
-This is a guide and blank evidence log, not a claim of completed Code0 work. The internship assessment requires the actual Code0 extension, independent understanding and 3–5 documented activities. Perform these tasks in your own VS Code session, review every diff, and keep the final code understandable. The exact extension interface can vary by version.
+This log records five Code0-assisted activities completed in the OpsDesk repository on 2026-12-17. Code0 was used to inspect the local project, propose and submit approval plans, make scoped changes after approval, and run the requested checks. The user reviewed/approved plans and performed browser checks noted below. A Code0 recommendation is not presented as independent verification; test and browser evidence is attributed to the person or run that produced it.
 
-## Set up
+## Completed activities
 
-1. Install VS Code and open the `opsdesk` project. Install Code0 (extension ID `frigga.code0`) from https://marketplace.visualstudio.com/items?itemName=frigga.code0 or run `code --install-extension frigga.code0` if the `code` command is available.
-2. Run `git init -b main`, install dependencies and create a baseline commit after verifying no secrets are staged. If Git asks for a name/email, set your own Git identity.
-3. Open Code0 / CodeZero from the Activity Bar. Sign in, add the local repository to its graph if requested, and choose an available chat provider. Follow the extension's setup screen; do not paste secrets into chat.
-4. Start a branch such as `git switch -c code0-review`. Use Code0 to perform the following activities, one at a time. Inspect `git diff` or the Git history before accepting results. If the tool auto-commits, review those commits too.
+| # | Activity | Code0 assistance and outcome | Independent verification and evidence |
+|---|---|---|---|
+| 1 | Architecture analysis and application data flow | Traced the incident path through the React UI, fetch client, Express routes, validation/workflow rules, Mongoose schema, and MongoDB. This was an analysis activity and did not produce a separate commit. | The architecture description was checked against the current source tree. No separate runtime test or dedicated commit is claimed for this analysis. |
+| 2 | Clear filters, sidebar highlighting, and global statistics | Added the Incident Register Clear filters action, stronger active navigation treatment, and an explicit global-statistics note. Commit [`ae580c7`](https://github.com/Manivardhan000/OpsDesk/commit/ae580c714f43015374338571dc26af7b39db6486). | The production build passed after implementation. The user later confirmed the dashboard in the browser; this does not assert that every Clear filters state was manually exercised. |
+| 3 | Version-based PATCH/DELETE concurrency protection | Updated the client to submit the originally loaded `__v`; PATCH checks the expected version and Mongoose optimistic concurrency catches save races; DELETE compares `_id` and `__v`. Stale requests return HTTP 409 with dialog guidance. Commit [`fde5549`](https://github.com/Manivardhan000/OpsDesk/commit/fde5549f096bc74f6f93acdf3bef8d8734f8af88). | The integration suite covers current-version success and stale conflicts. The user confirmed the stale-edit conflict in the browser. |
+| 4 | Six focused integration regression cases | Added cases for pagination across more than 20 incidents, combined severity/status/search filtering, MongoDB operator field rejection, invalid versions, invalid mutation IDs, and malformed JSON on mutation routes. Commit [`1380067`](https://github.com/Manivardhan000/OpsDesk/commit/1380067c937a7b2e3b6fa3c9764e4b1dd445dcbb). | The Node.js unit suite passed 16 tests and the MongoDB integration suite passed 7 tests total, including its parent lifecycle test, in the documented post-upgrade run. |
+| 5 | Final security review, documentation, and accessibility improvement | Reviewed validation, error handling, concurrency, integration database isolation, dependencies, accessibility, and secret exclusions; refreshed project documentation and set the incident dialog close button to `type="button"` so it cannot submit the form. Commit [`36a4468`](https://github.com/Manivardhan000/OpsDesk/commit/36a44685de6cdf567647b92ceea60ec133794837). | `.gitignore` excludes `.env` and `.env.*` while allowing `.env.example`. The user confirmed owner editing in the browser. npm audit, tests, and build results are recorded in [TESTING.md](TESTING.md). This review did not constitute a penetration test or accessibility audit. |
 
-## Suggested activities
+## Separate manual dependency maintenance
 
-### 1. Understand and trace the application
+After Code0's initial security review identified vulnerable transitive MongoDB driver versions, the user manually upgraded Mongoose from 8.24.15 to 9.13.6 and the MongoDB Node.js driver from 6.20.0 to 7.9.1. This was a separate maintenance action, not one of the five Code0 activities. The dependency change is recorded in commit [`c4fdc99`](https://github.com/Manivardhan000/OpsDesk/commit/c4fdc990c5c8bc2ab9bd0d5aea4461d6ef262847).
 
-Prompt: `Trace the creation of an incident from the React form through the fetch client, Express route, validation, Mongoose schema and MongoDB. Identify the relevant functions and explain error propagation. Do not edit files yet.`
+The user reported that after this upgrade `npm audit` found zero vulnerabilities, 16 unit tests and 7 integration tests passed, and the production build completed in 752 ms. During a later documentation session, these commands were run again: audit reported zero vulnerabilities, the same test counts passed, and the build completed in 717 ms. These are separate build timings, not conflicting claims.
 
-Independent verification: Open every referenced source file; reproduce a POST via PowerShell or the browser; confirm the persisted record. Explain the request/response in your own words.
+## Evidence and attribution
 
-### 2. Improve the frontend workflow
+The five application screenshots in `screenshots/` were supplied by the user and embedded in the project README. The user specifically confirmed the dashboard, owner editing, and stale edit conflict in the browser. No other manual scenario is claimed as completed; remaining suggested checks are marked pending in [TESTING.md](TESTING.md).
 
-Prompt: `Plan and implement a Clear filters button for the incident register. It must reset search, status, severity and pagination, be keyboard-accessible, and preserve the existing dashboard styles. Show the diff and suggest manual acceptance tests.`
-
-Independent verification: Filter by two criteria and search, then click Clear filters; confirm all results return and page becomes 1. Review the changed React state and styles. Run the build.
-
-### 3. Improve API error handling or concurrency
-
-Prompt: `Review PATCH and DELETE for stale editor state and concurrent updates. Propose the smallest understandable improvement using the existing version field, without adding authentication or new dependencies. Explain HTTP 409 behavior and show a regression test. Do not modify until I approve the plan.`
-
-Independent verification: Open the same incident in two browser tabs and attempt conflicting edits. Verify the expected behavior according to the approved implementation, rerun unit and integration tests and document actual results. If the proposal is too complex, use Code0 to implement and verify a simpler error-handling improvement instead.
-
-### 4. Extend automated tests
-
-Prompt: `Review the existing Node test runner suites. Add tests for pagination with more than 20 incidents, combined filters, and rejection of unexpected MongoDB operator fields. Use the isolated test database and do not access production data.`
-
-Independent verification: Read the assertions, run the tests with a local test database, and explain what failure each test would detect. Record before/after counts and outputs.
-
-### 5. Final code and security review
-
-Prompt: `Review the project for leaked secrets, validation gaps, dependency problems, confusing code, and README discrepancies. Separate findings into fixes and known demo limitations. Do not add large features. Help me correct verified issues and update documentation.`
-
-Independent verification: Inspect `.gitignore`, `git status`, staged file list and `npm audit`; run `npm test`, `npm run test:integration`, `npm run build`, and manually test the major workflows. Accept only changes you understand. Never record credentials.
-
-## Actual activity log (fill in 3–5 rows)
-
-| Activity and date | Actual Code0 prompt / provider | Actual assistance and files changed | What I independently checked | Actual outcome / commit / evidence |
-|---|---|---|---|---|
-| 1 | Pending | Pending | Pending | Pending |
-| 2 | Pending | Pending | Pending | Pending |
-| 3 | Pending | Pending | Pending | Pending |
-| 4 | Pending | Pending | Pending | Pending |
-| 5 (optional) | Pending | Pending | Pending | Pending |
-
-For the final README, summarize the completed entries honestly in first person. Include actual test counts, concrete code changes and links to the commits. If a Code0 suggestion was rejected, explain why; that demonstrates independent judgment. Evidence can include screenshots of Code0 prompts and reviewed diffs, with secrets removed.
+Code0 contributed analysis, implementation, review and test work. The user approved plans, performed the separate dependency upgrade, and independently confirmed the stated browser workflows. This log does not claim that Code0 independently verified those user-performed browser actions.
