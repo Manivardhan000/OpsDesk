@@ -33,8 +33,11 @@ router.param('id', async (req,_res,next,id) => {
 });
 router.get('/:id',(req,res) => res.json(req.incident));
 router.patch('/:id', async (req,res) => {
-  const changes = validateIncident(req.body,true);
+  if (!Number.isInteger(req.body?.__v) || req.body.__v < 0) throw new HttpError(400,'A valid incident version (__v) is required.');
+  const { __v: version, ...fields } = req.body;
+  const changes = validateIncident(fields,true);
   const item = req.incident;
+  if (item.__v !== version) throw new HttpError(409,'This incident has changed since you opened it. Reopen it to load the latest version before saving.');
   if (changes.status && changes.status !== item.status) {
     assertTransition(item.status,changes.status);
     item.resolvedAt = changes.status === 'Resolved' ? new Date() : null;
@@ -44,8 +47,9 @@ router.patch('/:id', async (req,res) => {
   res.json(item);
 });
 router.delete('/:id', async (req,res) => {
-  const result = await Incident.deleteOne({_id:req.incident._id,__v:req.incident.__v});
-  if (!result.deletedCount) throw new HttpError(409,'Incident changed. Refresh and try again.');
+  if (!Number.isInteger(req.body?.__v) || req.body.__v < 0) throw new HttpError(400,'A valid incident version (__v) is required.');
+  const result = await Incident.deleteOne({_id:req.incident._id,__v:req.body.__v});
+  if (!result.deletedCount) throw new HttpError(409,'This incident has changed since you opened it. Reopen it to load the latest version before deleting.');
   res.status(204).end();
 });
 export default router;

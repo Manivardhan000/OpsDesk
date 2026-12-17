@@ -10,6 +10,6 @@ export const api = {
   list: (filters, signal) => request(`/incidents?${new URLSearchParams(filters)}`,{signal}),
   stats: signal => request('/incidents/stats',{signal}),
   create: data => request('/incidents',{method:'POST',body:JSON.stringify(data)}),
-  update: (id,data) => request(`/incidents/${id}`,{method:'PATCH',body:JSON.stringify(data)}),
-  remove: id => request(`/incidents/${id}`,{method:'DELETE'})
+  update: (id,data,version) => request(`/incidents/${id}`,{method:'PATCH',body:JSON.stringify({...data,__v:version})}),
+  remove: (id,version) => request(`/incidents/${id}`,{method:'DELETE',body:JSON.stringify({__v:version})})
 };
