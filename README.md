@@ -9,8 +9,10 @@ A lightweight MERN application for small engineering teams to report cloud servi
 - Assign an owner, record service impact and add a description.
 - Controlled lifecycle: Open → Investigating → Resolved; reopen a resolved incident before investigating it again. An open incident can also be resolved directly.
 - Dashboard totals, active critical incident count and resolution percentage (resolved / total, rounded; zero when empty).
-- Case-insensitive search by incident title, service or owner; filter by severity/status; pagination (20 per page).
+- Case-insensitive search by incident title, service or owner; combine severity and status filters; pagination (20 per page) with a Clear filters control that resets search, severity, status and page.
+- Dashboard statistics are global and do not change when the register is filtered.
 - Server-side validation, JSON error responses, malformed JSON handling, loading/empty states and basic keyboard-accessible dialogs.
+- Optimistic concurrency for updates and deletes: requests must include the incident's originally loaded `__v`; stale writes return HTTP 409 instead of silently overwriting another user's changes.
 - MongoDB persistence, timestamps, optional demo data and automated tests.
 
 ## Technology
@@ -37,7 +39,7 @@ flowchart LR
   D --> M --> E --> F --> R
 ```
 
-In development Vite proxies `/api` to Express at port 4000. In production Express serves the compiled React bundle and the API from the same origin. The database URI stays server-side. This avoids unnecessary cross-origin configuration for the demo.
+In development Vite proxies `/api` to Express at port 4000. In production Express serves the compiled React bundle and the API from the same origin. The database URI stays server-side. This avoids unnecessary cross-origin configuration for the demo. Mongoose schema validation, request validation, and transition rules live in the server; Mongoose's `__v` version key and optimistic concurrency protect mutations.
 
 ```text
 opsdesk/
@@ -115,7 +117,7 @@ Open <http://localhost:4000>. Set environment variables through your hosting pro
 | PATCH | `/api/incidents/:id` | Update fields or status | 200 |
 | DELETE | `/api/incidents/:id` | Delete one | 204 |
 
-List query parameters: `q`, `status`, `severity`, `page`. Example: `/api/incidents?severity=High&status=Open&page=1`. Response: `{ items, total, page, limit }`. Errors use `{ message }` and appropriate HTTP status (400 invalid request, 404 missing resource, 409 conflicting workflow or concurrent write, 413 oversized payload, 500 unexpected error, 503 unavailable database health).
+List query parameters: `q`, `status`, `severity`, `page`. Example: `/api/incidents?severity=High&status=Open&page=1`. Response: `{ items, total, page, limit }`. Errors use `{ message }` and appropriate HTTP status (400 invalid request, 404 missing resource, 409 conflicting workflow or concurrent write, 413 oversized payload, 500 unexpected error, 503 unavailable database health). Both PATCH and DELETE require the integer `__v` value returned by GET or POST; missing or invalid values receive 400, and stale values receive 409. Reopen the incident to load the latest version before retrying.
 
 Example POST body:
 
@@ -131,15 +133,26 @@ Example POST body:
 
 MongoDB document fields: `_id`, `title`, `service`, `description`, `severity`, `status`, `assignee`, `createdAt`, `updatedAt`, `resolvedAt` and Mongoose's version field. `resolvedAt` is populated on resolution and cleared on reopening. Status and severity indexes support common filters.
 
+Example versioned mutation flow in PowerShell:
+
+```powershell
+$item = Invoke-RestMethod "http://localhost:4000/api/incidents/<incident-id>"
+$patch = @{title=$item.title;service=$item.service;description=$item.description;assignee=$item.assignee;severity=$item.severity;status='Investigating';__v=$item.__v} | ConvertTo-Json
+ $item = Invoke-RestMethod "http://localhost:4000/api/incidents/$($item._id)" -Method Patch -ContentType 'application/json' -Body $patch
+
+$delete = @{__v=$item.__v} | ConvertTo-Json
+Invoke-RestMethod "http://localhost:4000/api/incidents/$($item._id)" -Method Delete -ContentType 'application/json' -Body $delete
+```
+
+After a successful PATCH, `$item` contains the incremented version returned by the API, so the subsequent DELETE uses the current version. If another client updates it first, DELETE returns 409 and the incident must be fetched again.
+
 ## Testing
 
 ```powershell
 npm test
 ```
 
-The initial 16 pure domain unit tests passed during starter generation using Node.js 22. They cover validation, transition rules and search handling. See [testing guide](docs/TESTING.md) for database-backed and manual checks. The starter environment could not reach npm or run MongoDB; the full build, integration suite and browser workflows must be verified locally before submission.
-
-For the integration suite, use local MongoDB with a dedicated test URI (ending in `_test`). Tests create and drop an isolated temporary database; the MongoDB account must have permission to do so.
+The current verified run passed 16 unit tests, 7 integration test cases, and the production build; `npm audit` reported two critical transitive MongoDB driver vulnerabilities. See [testing guide](docs/TESTING.md) for the actual command results and database setup. The integration suite requires `TEST_MONGODB_URI` to name a dedicated database ending in `_test`; it connects to a unique suffixed database and drops only that database afterward. The MongoDB account must have permission to create and drop it.
 
 ```powershell
 $env:TEST_MONGODB_URI = 'mongodb://127.0.0.1:27017/opsdesk_test'
@@ -147,7 +160,7 @@ npm run test:integration
 npm run build
 ```
 
-Record actual results in `docs/TESTING.md`. GitHub Actions will run unit tests, API integration and the React build after dependency installation using the committed lockfile.
+GitHub Actions runs unit tests, API integration and the React build after dependency installation using the committed lockfile.
 
 ## Screenshots / demo
 
@@ -160,11 +173,14 @@ The starter implementation was prepared with ChatGPT. Code0 usage has not yet be
 ## Known limitations
 
 - Single shared local workspace; no authentication, roles, authorization, audit history or multi-tenant isolation.
+- The API currently listens on all interfaces and mutation endpoints have no authentication. Run only in a trusted local environment; before network exposure, bind to loopback or add authentication/authorization and restrict network access.
+- The demo seed command inserts sample incidents into whichever configured database is empty. Verify `MONGODB_URI` carefully before running `npm run seed`; an explicit demo-only opt-in or environment guard is recommended before broader use.
 - Incident entry is manual; no external cloud monitoring integration or automated remediation.
 - Dashboard statistics are global and refreshed on query changes or explicit refresh, not live-streamed.
 - Search is a literal case-insensitive substring match across three fields; appropriate for small datasets, not a large production search workload.
-- Optimistic concurrency detects overlapping database saves, but the demo does not reject every stale form opened before another edit. No cross-request transaction is used for dashboard counts.
-- Deletes are permanent. Use sample data only. Production use requires authentication, authorization, rate limiting, audit logging, backup/restore, monitoring and stronger concurrency controls.
+- PATCH and DELETE require `__v`; clients predating versioned mutations must be updated. Stale mutations return 409 and must be retried after reloading the incident. Dashboard counts are separate queries and are not a transactional snapshot.
+- Deletes are permanent. Use sample data only. Production use requires authentication, authorization, rate limiting, audit logging, backup/restore and monitoring.
+- The verified `npm audit` reported two critical advisories in the transitive `mongodb` Node.js driver used by Mongoose. npm's proposed automatic fix requires a breaking Mongoose 9 upgrade; no dependency changes were made. Review compatibility and apply a tested, non-breaking patched dependency path when available.
 
 ## Submission
 
