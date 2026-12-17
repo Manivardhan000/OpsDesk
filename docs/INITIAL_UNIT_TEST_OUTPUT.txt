@@ -1,0 +1,114 @@
+
+> opsdesk@1.0.0 test
+> npm run test -w server
+
+
+> opsdesk-server@1.0.0 test
+> node --test test/domain.test.js
+
+TAP version 13
+# Subtest: valid creation trims and defaults to Open
+ok 1 - valid creation trims and defaults to Open
+  ---
+  duration_ms: 3.461555
+  type: 'test'
+  ...
+# Subtest: missing required title rejected
+ok 2 - missing required title rejected
+  ---
+  duration_ms: 0.699516
+  type: 'test'
+  ...
+# Subtest: empty title rejected
+ok 3 - empty title rejected
+  ---
+  duration_ms: 0.187864
+  type: 'test'
+  ...
+# Subtest: invalid severity rejected
+ok 4 - invalid severity rejected
+  ---
+  duration_ms: 0.243879
+  type: 'test'
+  ...
+# Subtest: new incidents cannot start resolved
+ok 5 - new incidents cannot start resolved
+  ---
+  duration_ms: 0.213973
+  type: 'test'
+  ...
+# Subtest: unknown fields rejected
+ok 6 - unknown fields rejected
+  ---
+  duration_ms: 0.186101
+  type: 'test'
+  ...
+# Subtest: partial update accepts assignment
+ok 7 - partial update accepts assignment
+  ---
+  duration_ms: 0.418031
+  type: 'test'
+  ...
+# Subtest: empty update rejected
+ok 8 - empty update rejected
+  ---
+  duration_ms: 0.211439
+  type: 'test'
+  ...
+# Subtest: non-text field rejected
+ok 9 - non-text field rejected
+  ---
+  duration_ms: 0.553365
+  type: 'test'
+  ...
+# Subtest: valid status transitions
+ok 10 - valid status transitions
+  ---
+  duration_ms: 0.619215
+  type: 'test'
+  ...
+# Subtest: resolved cannot move straight to investigating
+ok 11 - resolved cannot move straight to investigating
+  ---
+  duration_ms: 0.238069
+  type: 'test'
+  ...
+# Subtest: filter by severity and status
+ok 12 - filter by severity and status
+  ---
+  duration_ms: 0.225861
+  type: 'test'
+  ...
+# Subtest: search escapes regex characters
+ok 13 - search escapes regex characters
+  ---
+  duration_ms: 0.233032
+  type: 'test'
+  ...
+# Subtest: invalid filters rejected
+ok 14 - invalid filters rejected
+  ---
+  duration_ms: 0.330989
+  type: 'test'
+  ...
+# Subtest: rejects non-object and array body
+ok 15 - rejects non-object and array body
+  ---
+  duration_ms: 0.164929
+  type: 'test'
+  ...
+# Subtest: description maximum enforced
+ok 16 - description maximum enforced
+  ---
+  duration_ms: 0.173933
+  type: 'test'
+  ...
+1..16
+# tests 16
+# suites 0
+# pass 16
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 81.328101

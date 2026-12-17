@@ -1,0 +1,47 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import 'dotenv/config';
+import mongoose from 'mongoose';
+import { createApp } from '../src/app.js';
+import Incident from '../src/models/Incident.js';
+const uri=process.env.TEST_MONGODB_URI;
+test('MongoDB-backed API lifecycle and error handling',async t=>{
+  assert.ok(uri,'Set TEST_MONGODB_URI to a dedicated database ending in _test.');
+  const dbName=new URL(uri).pathname.slice(1);
+  assert.match(dbName,/^[A-Za-z0-9_-]+_test$/,'Refusing to use a non-test database.');
+  // Isolate this run in its own collection-bearing database; cleanup touches only that DB.
+  await mongoose.connect(uri,{dbName:`${dbName}_${process.pid}_${Date.now()}`,serverSelectionTimeoutMS:5000});
+  let server;
+  t.after(async()=>{try{if(server?.listening) await new Promise(resolve=>server.close(resolve));await mongoose.connection.dropDatabase()}finally{await mongoose.disconnect()}});
+  server=createApp().listen(0,'127.0.0.1');
+  await new Promise((resolve,reject)=>{server.once('listening',resolve);server.once('error',reject)});
+  const root=`http://127.0.0.1:${server.address().port}/api`;
+  async function req(path,method='GET',body){const res=await fetch(root+path,{method,...(body!==undefined?{headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})});return {status:res.status,data:res.status===204?null:await res.json()}}
+  assert.equal((await req('/health')).status,200);
+  assert.equal((await req('/incidents','POST',{})).status,400);
+  const input={title:'Payment failures',service:'Payments',description:'Payment requests are returning errors.',severity:'Critical',assignee:'Tester'};
+  const created=await req('/incidents','POST',input);
+  assert.equal(created.status,201);const id=created.data._id;
+  assert.equal(created.data.status,'Open');assert.ok(await Incident.findById(id));
+  assert.equal((await req(`/incidents/${id}`)).data.title,input.title);
+  assert.equal((await req('/incidents?q=payment&severity=Critical')).data.total,1);
+  assert.equal((await req('/incidents?q=unmatched')).data.total,0);
+  assert.equal((await req('/incidents?status=bad')).status,400);
+  assert.equal((await req('/incidents?page=0')).status,400);
+  assert.equal((await req('/incidents/stats')).data.critical,1);
+  assert.equal((await req(`/incidents/${id}`,'PATCH',{status:'Investigating'})).status,200);
+  const resolved=await req(`/incidents/${id}`,'PATCH',{status:'Resolved'});
+  assert.equal(resolved.status,200);assert.ok(resolved.data.resolvedAt);
+  assert.equal((await req('/incidents/stats')).data.resolved,1);
+  assert.equal((await req('/incidents/stats')).data.critical,0);
+  assert.equal((await req(`/incidents/${id}`,'PATCH',{status:'Investigating'})).status,409);
+  assert.equal((await req(`/incidents/${id}`,'PATCH',{status:'Open'})).data.resolvedAt,null);
+  assert.equal((await req('/incidents/invalid')).status,400);
+  assert.equal((await req(`/incidents/${id}`,'PATCH',{severity:'bad'})).status,400);
+  assert.equal((await req(`/incidents/${id}`,'DELETE')).status,204);
+  assert.equal(await Incident.findById(id),null);
+  assert.equal((await req(`/incidents/${id}`)).status,404);
+  assert.equal((await req('/unknown')).status,404);
+  const malformed=await fetch(root+'/incidents',{method:'POST',headers:{'Content-Type':'application/json'},body:'{'});
+  assert.equal(malformed.status,400);
+});
